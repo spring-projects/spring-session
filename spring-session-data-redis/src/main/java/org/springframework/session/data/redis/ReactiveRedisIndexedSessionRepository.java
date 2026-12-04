@@ -231,6 +231,7 @@ import org.springframework.util.StringUtils;
  * {@code "spring:session:sessions:648377f7-c76f-4f45-b847-c0268bb48381:idx"} Redis set.
  *
  * @author Marcus da Coregio
+ * @author Kalent Chia
  * @since 3.3
  */
 public class ReactiveRedisIndexedSessionRepository
@@ -360,11 +361,32 @@ public class ReactiveRedisIndexedSessionRepository
 
 	@Override
 	public Mono<Void> save(RedisSession session) {
+		if (session.isNew) {
+			return doSave(session);
+		}
+		String sessionKey = getSessionKey(session.hasChangedSessionId() ? session.originalSessionId : session.getId());
+		return this.sessionRedisOperations.hasKey(sessionKey)
+			.flatMap((exists) -> exists ? doSave(session) : handleInvalidatedSession());
+	}
+
+	private Mono<Void> doSave(RedisSession session) {
 		// @formatter:off
 		return session.save()
 				.then(Mono.defer(() -> this.indexer.update(session)))
 				.then(Mono.defer(() -> this.expirationStore.add(session.getId(), session.getLastAccessedTime().plus(session.getMaxInactiveInterval()))));
 		// @formatter:on
+	}
+
+	/**
+	 * Called when {@link #save(RedisSession)} finds that the session hash no longer
+	 * exists. The default matches {@link ReactiveRedisSessionRepository}: fail with
+	 * {@code IllegalStateException("Session was invalidated")}. To skip the write quietly
+	 * instead, change the body to {@code return Mono.empty();}.
+	 * @return a {@link Mono} that errors, or completes without writing, when the session
+	 * has already been invalidated
+	 */
+	private Mono<Void> handleInvalidatedSession() {
+		return Mono.error(new IllegalStateException("Session was invalidated"));
 	}
 
 	@Override
@@ -396,8 +418,24 @@ public class ReactiveRedisIndexedSessionRepository
 						.thenReturn(session))
 				.flatMap((session) -> this.sessionRedisOperations.delete(getSessionKey(session.getId())).thenReturn(session))
 				.flatMap((session) -> this.indexer.delete(session.getId()).thenReturn(session))
-				.flatMap((session) -> this.expirationStore.remove(session.getId()).thenReturn(session));
+				.flatMap((session) -> this.expirationStore.remove(session.getId()).thenReturn(session))
+				.onErrorResume((ex) -> cleanupIndexesAndExpiration(id).then(Mono.error(ex)));
 		// @formatter:on
+	}
+
+	/**
+	 * Removes leftover index and expiration entries when a destroyed session hash cannot
+	 * be mapped (for example it is missing {@code creationTime}). Those keys have no TTL,
+	 * so they would otherwise remain forever. The session hash and expires key are also
+	 * removed so later reads do not keep failing.
+	 * @param sessionId the session id from the expired or deleted key
+	 * @return a {@link Mono} that completes when cleanup finishes
+	 */
+	private Mono<Void> cleanupIndexesAndExpiration(String sessionId) {
+		return this.sessionRedisOperations.delete(getExpiredKey(sessionId))
+			.then(this.sessionRedisOperations.delete(getSessionKey(sessionId)))
+			.then(this.indexer.delete(sessionId))
+			.then(this.expirationStore.remove(sessionId));
 	}
 
 	/**
@@ -409,11 +447,17 @@ public class ReactiveRedisIndexedSessionRepository
 	private void subscribeToRedisEvents() {
 		Disposable sessionCreatedSubscription = this.sessionRedisOperations
 			.listenToPattern(getSessionCreatedChannelPrefix() + "*")
-			.flatMap(this::onSessionCreatedChannelMessage)
+			.flatMap((message) -> onSessionCreatedChannelMessage(message).onErrorResume((ex) -> {
+				logger.warn("Failed to handle session created event on " + message.getChannel(), ex);
+				return Mono.empty();
+			}))
 			.subscribe();
 		Disposable sessionDestroyedSubscription = this.keyEventsOperations
 			.listenToChannel(getSessionDeletedChannel(), getSessionExpiredChannel())
-			.flatMap(this::onKeyDestroyedMessage)
+			.flatMap((message) -> onKeyDestroyedMessage(message).onErrorResume((ex) -> {
+				logger.warn("Failed to handle " + message.getChannel() + " for " + message.getMessage(), ex);
+				return Mono.empty();
+			}))
 			.subscribe();
 		this.subscriptions.addAll(Arrays.asList(sessionCreatedSubscription, sessionDestroyedSubscription));
 	}
