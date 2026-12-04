@@ -319,7 +319,10 @@ public class ReactiveRedisIndexedSessionRepository
 			Disposable cleanupExpiredSessionsTask = Flux.interval(this.cleanupInterval, this.cleanupInterval)
 				.onBackpressureDrop((count) -> logger
 					.debug("Skipping clean-up expired sessions because the previous one is still running."))
-				.concatMap((count) -> cleanUpExpiredSessions())
+				.concatMap((count) -> cleanUpExpiredSessions().onErrorResume((ex) -> {
+					logger.warn("Failed to clean up expired sessions, will retry on the next run", ex);
+					return Flux.empty();
+				}))
 				.subscribe();
 			this.subscriptions.add(cleanupExpiredSessionsTask);
 		}

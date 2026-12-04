@@ -41,6 +41,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.verify;
 
 /**
@@ -98,6 +99,22 @@ class ReactiveRedisIndexedSessionRepositoryTests {
 		verify(this.expirationStore).remove(eq(originalId));
 		verify(this.expirationStore).add(eq(changedId), any());
 		verify(this.expirationStore, never()).remove(eq(changedId));
+	}
+
+	@Test
+	void cleanupWhenRetrievingExpiredSessionsFailsThenKeepsRunning() {
+		given(this.expirationStore.retrieveExpiredSessions(any(Instant.class)))
+			.willReturn(Flux.error(new IllegalStateException("Redis command timed out")))
+			.willReturn(Flux.empty());
+		this.repository.setCleanupInterval(Duration.ofMillis(50));
+
+		ReflectionTestUtils.invokeMethod(this.repository, "setupCleanupTask");
+		try {
+			verify(this.expirationStore, timeout(5000).atLeast(2)).retrieveExpiredSessions(any(Instant.class));
+		}
+		finally {
+			this.repository.destroy();
+		}
 	}
 
 	private RedisSession newRedisSession(MapSession cached, boolean isNew) throws Exception {
