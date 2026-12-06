@@ -419,15 +419,17 @@ public class ReactiveRedisIndexedSessionRepository
 				.flatMap((session) -> this.sessionRedisOperations.delete(getSessionKey(session.getId())).thenReturn(session))
 				.flatMap((session) -> this.indexer.delete(session.getId()).thenReturn(session))
 				.flatMap((session) -> this.expirationStore.remove(session.getId()).thenReturn(session))
-				.onErrorResume((ex) -> cleanupIndexesAndExpiration(id).then(Mono.error(ex)));
+				.onErrorResume((ex) -> cleanupIndexesAndExpiration(id).then(Mono.error(ex)))
+				.switchIfEmpty(Mono.defer(() -> cleanupIndexesAndExpiration(id).then(Mono.empty())));
 		// @formatter:on
 	}
 
 	/**
 	 * Removes leftover index and expiration entries when a destroyed session hash cannot
-	 * be mapped (for example it is missing {@code creationTime}). Those keys have no TTL,
-	 * so they would otherwise remain forever. The session hash and expires key are also
-	 * removed so later reads do not keep failing.
+	 * be mapped (for example it is missing {@code creationTime}) or is already gone, as
+	 * when a delete or expiry event races with removal of the hash. Those keys have no
+	 * TTL, so they would otherwise remain forever. The session hash and expires key are
+	 * also removed so later reads do not keep failing.
 	 * @param sessionId the session id from the expired or deleted key
 	 * @return a {@link Mono} that completes when cleanup finishes
 	 */

@@ -129,6 +129,16 @@ class ReactiveRedisIndexedSessionRepositoryTests {
 	}
 
 	@Test
+	void deleteByIdWhenSessionHashAlreadyGoneThenRemovesIndexesAndExpiration() {
+		StepVerifier.create(this.repository.deleteById("gone-session-id"))
+			.expectComplete()
+			.verify(Duration.ofSeconds(2));
+
+		verify(this.indexer).delete("gone-session-id");
+		verify(this.expirationStore).remove("gone-session-id");
+	}
+
+	@Test
 	void saveWhenSessionInvalidatedThenDoesNotWriteDelta() throws Exception {
 		given(this.sessionRedisOperations.hasKey(anyString())).willReturn(Mono.just(false));
 
