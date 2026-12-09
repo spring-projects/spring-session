@@ -25,12 +25,14 @@ jobs:
           persist-credentials: false
       - id: environment
         name: Compute Build Environment
-        uses: spring-io/spring-security-actions/compute-build-environment@cb98f8fd37991dac91f7ebfd10b803647131c083 # 0.0.40
-      - uses: spring-io/spring-security-actions/pr-build@cb98f8fd37991dac91f7ebfd10b803647131c083 # 0.0.40
+        uses: spring-io/spring-security-actions/compute-build-environment@5859e53e0b64c4fad9c957dc2f112378055c0cca # 0.0.43
+      - uses: spring-io/spring-security-actions/pr-build@5859e53e0b64c4fad9c957dc2f112378055c0cca # 0.0.43
         env:
           ORG_GRADLE_PROJECT_releaseChannel: ${{ steps.environment.outputs.release-channel }}
           ORG_GRADLE_PROJECT_artifactoryUsername: ${{ secrets.ARTIFACTORY_RO_USERNAME || '' }}
           ORG_GRADLE_PROJECT_artifactoryPassword: ${{ secrets.ARTIFACTORY_RO_PASSWORD || '' }}
+          REPO_SPRING_IO_USERNAME: ${{ secrets.ARTIFACTORY_RO_USERNAME || '' }}
+          REPO_SPRING_IO_PASSWORD: ${{ secrets.ARTIFACTORY_RO_PASSWORD || '' }}
         with:
           java-version: ${{ env.JAVA_VERSION }}
   build-check:
