@@ -38,7 +38,7 @@ org-hsqldb = "org.hsqldb:hsqldb:2.7.4" # hsqldb 2.7.4 breaks Spring Data https:/
 org-junit-junit-bom = "org.junit:junit-bom:6.0.0"
 org-mariadb-jdbc-mariadb-java-client = "org.mariadb.jdbc:mariadb-java-client:3.5.11"
 org-mockito-mockito-bom = { module = "org.mockito:mockito-bom", version.ref = "org-mockito" }
-org-postgresql = "org.postgresql:postgresql:42.7.14"
+org-postgresql = "org.postgresql:postgresql:42.7.15"
 org-springframework-data-spring-data-bom = { module = "org.springframework.data:spring-data-bom", version.ref = "spring-data-bom" }
 org-springframework-security-spring-security-bom = { module = "org.springframework.security:spring-security-bom", version.ref = "spring-security" }
 org-springframework-spring-framework-bom = { module = "org.springframework:spring-framework-bom", version.ref = "spring-framework" }
