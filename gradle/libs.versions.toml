@@ -2,7 +2,7 @@
 jakarta-websocket = "2.2.0"
 org-apache-derby = "10.16.1.1"
 org-mockito = "5.24.0"
-org-springframework-boot = "4.2.0-M1"
+org-springframework-boot = "4.2.0"
 io-spring-security = "1.1.10"
 reactor = "2026.0.0"
 spring-data-bom = "2026.1.0"
