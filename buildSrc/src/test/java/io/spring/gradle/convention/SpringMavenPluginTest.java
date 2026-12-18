@@ -1,6 +1,6 @@
 /*
- * Copyright 2006 Broadcom Inc. and/or its subsidiaries. All Rights Reserved.
- * Copyright 2006-present the original author or authors.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package io.spring.gradle.convention;
