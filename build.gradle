@@ -1,10 +1,4 @@
 buildscript {
-	ext {
-		releaseBuild = version.endsWith('RELEASE')
-		snapshotBuild = version.endsWith('SNAPSHOT')
-		milestoneBuild = !(releaseBuild || snapshotBuild)
-	}
-
 	repositories {
 		gradlePluginPortal()
 		maven { url 'https://repo.spring.io/plugins-release/' }
@@ -28,8 +22,9 @@ plugins {
 	id "com.github.ben-manes.versions"
 }
 
-apply plugin: 'io.spring.convention.root'
 apply plugin: 'io.spring.security.release'
+apply plugin: 'io.spring.convention.root'
+apply plugin: 'io.spring.security.project'
 
 group = 'org.springframework.session'
 description = 'Spring Session'
@@ -60,14 +55,4 @@ nohttp {
 	source.exclude "spring-session-docs/.gradle/**"
 	source.exclude "spring-session-docs/node_modules/**"
 	source.exclude "spring-session-docs/modules/ROOT/examples/**/build/**"
-}
-
-springRelease {
-	repositoryOwner = "spring-projects"
-	repositoryName = "spring-session"
-	weekOfMonth = 3
-	dayOfWeek = 2
-	referenceDocUrl = "https://docs.spring.io/spring-session/reference/{version}/index.html"
-    apiDocUrl = "https://docs.spring.io/spring-session/reference/{version}/api/java/index.html"
-	replaceSnapshotVersionInReferenceDocUrl = true
 }

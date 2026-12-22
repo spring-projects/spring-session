@@ -9,15 +9,30 @@ on:
         type: string
 
 permissions:
-  actions: write
   contents: read
-  issues: write
 
 jobs:
-  publish-release-announcements:
+  publish-release-materials:
     name: Publish Release Announcements
-    if: ${{ !github.event.repository.fork }}
-    uses: spring-io/spring-security-release-tools/.github/workflows/release-announcements-publish.yml@3f6cc7ffc137ca160061749d5f34dc30d5f36986 # v1.0.17
+    permissions:
+      actions: write
+      contents: write
+      issues: read
+      pull-requests: read
+    uses: spring-io/spring-security-actions/.github/workflows/release-announcements-publish.yml@10270927bb15018923405ae2fdd626d8c2896e5a # 0.0.44
     with:
       version: ${{ inputs.version }}
-    secrets: inherit
+    secrets:
+      website-token: ${{ secrets.SPRING_RELEASE_GCHAT_WEBHOOK_URL }}
+  deploy-schema:
+    name: Deploy Schema
+    needs: publish-release-materials
+    if: vars.DEPLOY_SCHEMA == 'true'
+    uses: spring-io/spring-security-actions/.github/workflows/ci-deploy-schema.yml@10270927bb15018923405ae2fdd626d8c2896e5a # 0.0.44
+    with:
+      java-version: '17'
+      runner: ${{ vars.UBUNTU_RUNS_ON }}
+    secrets:
+      docs-ssh-key: ${{ secrets.DOCS_SSH_KEY }}
+      docs-username: ${{ secrets.DOCS_USERNAME }}
+      docs-host: ${{ secrets.DOCS_HOST }}

@@ -1,17 +1,6 @@
 /*
- * Copyright 2014-present the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      https://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.session.aot.hint;
@@ -57,7 +46,7 @@ class CommonSessionSecurityRuntimeHints implements RuntimeHintsRegistrar {
 				TypeReference
 					.of("org.springframework.security.web.authentication.rememberme.RememberMeAuthenticationException"),
 				TypeReference.of("org.springframework.security.core.userdetails.User$AuthorityComparator"))
-			.forEach((type) -> hints.serialization()
+			.forEach((type) -> hints.reflection()
 				.registerType(type, (hint) -> hint.onReachableType(
 						TypeReference.of("org.springframework.security.core.context.SecurityContextImpl"))));
 	}
@@ -68,20 +57,42 @@ class CommonSessionSecurityRuntimeHints implements RuntimeHintsRegistrar {
 				TypeReference
 					.of("org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken"),
 				TypeReference.of("org.springframework.security.oauth2.core.OAuth2AuthenticationException"))
-			.forEach((type) -> hints.serialization()
+			.forEach((type) -> hints.reflection()
 				.registerType(type, (hint) -> hint.onReachableType(TypeReference
 					.of("org.springframework.security.oauth2.server.resource.BearerTokenAuthenticationToken"))));
 	}
 
 	private void registerOAuth2ClientHintsIfNeeded(RuntimeHints hints) {
-		Arrays.asList(
+		Arrays.asList(TypeReference.of("org.springframework.security.oauth2.core.AbstractOAuth2Token"),
+				TypeReference.of("org.springframework.security.oauth2.core.OAuth2AccessToken"),
+				TypeReference.of("org.springframework.security.oauth2.core.OAuth2AccessToken$TokenType"),
+				TypeReference.of("org.springframework.security.oauth2.core.AuthenticationMethod"),
+				TypeReference.of("org.springframework.security.oauth2.core.ClientAuthenticationMethod"),
+				TypeReference.of("org.springframework.security.oauth2.core.AuthorizationGrantType"),
+				TypeReference.of("org.springframework.security.oauth2.core.OAuth2RefreshToken"),
+				TypeReference.of("org.springframework.security.oauth2.core.OAuth2AuthenticationException"),
+				TypeReference.of("org.springframework.security.oauth2.core.user.OAuth2UserAuthority"),
+				TypeReference.of("org.springframework.security.oauth2.core.user.DefaultOAuth2User"),
+				TypeReference.of("org.springframework.security.oauth2.core.oidc.user.OidcUserAuthority"),
+				TypeReference.of("org.springframework.security.oauth2.core.oidc.user.DefaultOidcUser"),
+				TypeReference.of("org.springframework.security.oauth2.core.oidc.OidcIdToken"),
+				TypeReference.of("org.springframework.security.oauth2.core.oidc.OidcUserInfo"),
+				TypeReference.of("org.springframework.security.oauth2.core.endpoint.OAuth2AuthorizationRequest"),
+				TypeReference.of("org.springframework.security.oauth2.core.endpoint.OAuth2AuthorizationResponseType"),
 				TypeReference.of("org.springframework.security.oauth2.client.authentication.OAuth2AuthenticationToken"),
+				TypeReference.of("org.springframework.security.oauth2.client.OAuth2AuthorizedClient"),
 				TypeReference
 					.of("org.springframework.security.oauth2.client.authentication.OAuth2LoginAuthenticationToken"),
 				TypeReference
 					.of("org.springframework.security.oauth2.client.authentication.OAuth2AuthorizationCodeAuthenticationToken"),
-				TypeReference.of("org.springframework.security.oauth2.core.OAuth2AuthenticationException"))
-			.forEach((type) -> hints.serialization()
+				TypeReference.of("org.springframework.security.oauth2.client.registration.ClientRegistration"),
+				TypeReference
+					.of("org.springframework.security.oauth2.client.registration.ClientRegistration$ProviderDetails"),
+				TypeReference
+					.of("org.springframework.security.oauth2.client.registration.ClientRegistration$ProviderDetails$UserInfoEndpoint"),
+				TypeReference.of("net.minidev.json.JSONObject"),
+				TypeReference.of("com.nimbusds.oauth2.sdk.util.OrderedJSONObject"))
+			.forEach((type) -> hints.reflection()
 				.registerType(type, (hint) -> hint.onReachableType(TypeReference
 					.of("org.springframework.security.oauth2.client.authentication.OAuth2AuthenticationToken"))));
 	}

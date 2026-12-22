@@ -1,0 +1,19 @@
+workflow:
+  generator:
+    project:
+      java:
+        versions:
+          primary: 17
+    workflows:
+      release-tools:
+        uses: spring-io/spring-security-actions@10270927bb15018923405ae2fdd626d8c2896e5a # 0.0.44
+      release-train:
+        build:
+          env:
+            ORG_GRADLE_PROJECT_artifactoryUsername: secrets.COMMERCIAL_ARTIFACTORY_USERNAME
+            ORG_GRADLE_PROJECT_artifactoryPassword: secrets.COMMERCIAL_ARTIFACTORY_PASSWORD
+        test:
+          env:
+            ORG_GRADLE_PROJECT_artifactoryUsername: secrets.COMMERCIAL_ARTIFACTORY_USERNAME
+            ORG_GRADLE_PROJECT_artifactoryPassword: secrets.COMMERCIAL_ARTIFACTORY_PASSWORD
+          runs-on: 'ubuntu22-8-32'
