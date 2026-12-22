@@ -6,7 +6,7 @@ workflow:
           primary: 17
     workflows:
       release-tools:
-        verify: false
+        uses: spring-io/spring-security-actions@10270927bb15018923405ae2fdd626d8c2896e5a # 0.0.44
       release-train:
         build:
           env:

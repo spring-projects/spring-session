@@ -21,6 +21,6 @@ jobs:
       contents: write
       issues: read
       pull-requests: read
-    uses: spring-io/spring-security-release-tools/.github/workflows/release-announcements-stage.yml@68b6e66d754df7b18604ac8e120a92ee64a336d3 # v1.1.7
+    uses: spring-io/spring-security-actions/.github/workflows/release-announcements-stage.yml@10270927bb15018923405ae2fdd626d8c2896e5a # 0.0.44
     with:
       version: ${{ inputs.version || github.ref_name }}
