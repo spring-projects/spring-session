@@ -12,11 +12,13 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.FutureTask;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
@@ -360,6 +362,31 @@ class JdbcIndexedSessionRepositoryTests {
 		verify(this.jdbcOperations, times(1)).update(startsWith("INSERT INTO SPRING_SESSION_ATTRIBUTES ("),
 				isA(PreparedStatementSetter.class));
 		verifyNoMoreInteractions(this.jdbcOperations);
+	}
+
+	@Test
+	@Timeout(10)
+	void saveSameSessionConcurrentlyInsertsAttributeOnce() throws Exception {
+		JdbcSession session = this.repository.new JdbcSession(new MapSession(), "primaryKey", false);
+		session.setAttribute("testName", "testValue");
+		FutureTask<Void> concurrentSave = new FutureTask<>(() -> this.repository.save(session), null);
+		given(this.jdbcOperations.update(startsWith("INSERT INTO SPRING_SESSION_ATTRIBUTES ("),
+				isA(PreparedStatementSetter.class)))
+			.willAnswer((invocation) -> {
+				Thread thread = new Thread(concurrentSave);
+				thread.start();
+				while (thread.isAlive() && thread.getState() != Thread.State.BLOCKED) {
+					thread.join(10);
+				}
+				return 1;
+			})
+			.willReturn(1);
+
+		this.repository.save(session);
+		concurrentSave.get();
+
+		verify(this.jdbcOperations).update(startsWith("INSERT INTO SPRING_SESSION_ATTRIBUTES ("),
+				isA(PreparedStatementSetter.class));
 	}
 
 	@Test

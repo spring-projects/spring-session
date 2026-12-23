@@ -876,7 +876,7 @@ public class JdbcIndexedSessionRepository implements
 			}
 		}
 
-		private void save() {
+		private synchronized void save() {
 			if (this.isNew) {
 				JdbcIndexedSessionRepository.this.transactionOperations.executeWithoutResult((status) -> {
 					Map<String, String> indexes = JdbcIndexedSessionRepository.this.indexResolver
