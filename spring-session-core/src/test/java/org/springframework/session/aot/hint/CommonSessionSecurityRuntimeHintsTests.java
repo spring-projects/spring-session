@@ -13,6 +13,7 @@ import org.junit.jupiter.params.provider.MethodSource;
 
 import org.springframework.aot.hint.RuntimeHints;
 import org.springframework.aot.hint.RuntimeHintsRegistrar;
+import org.springframework.aot.hint.TypeHint;
 import org.springframework.aot.hint.TypeReference;
 import org.springframework.aot.hint.predicate.RuntimeHintsPredicates;
 import org.springframework.core.io.support.SpringFactoriesLoader;
@@ -34,7 +35,16 @@ class CommonSessionSecurityRuntimeHintsTests {
 	@MethodSource("getSerializationHintTypes")
 	void commonSecurityTypesHasHints(TypeReference typeReference) {
 		this.commonSessionSecurityRuntimeHints.registerHints(this.hints, getClass().getClassLoader());
-		assertThat(RuntimeHintsPredicates.reflection().onType(typeReference)).accepts(this.hints);
+		assertThat(RuntimeHintsPredicates.reflection().onJavaSerialization(typeReference, true)).accepts(this.hints);
+	}
+
+	@Test
+	void oauth2AuthenticationExceptionHasOAuth2ClientCondition() {
+		this.commonSessionSecurityRuntimeHints.registerHints(this.hints, getClass().getClassLoader());
+		TypeHint typeHint = this.hints.reflection()
+			.getTypeHint(TypeReference.of("org.springframework.security.oauth2.core.OAuth2AuthenticationException"));
+		assertThat(typeHint.getReachableType()).isEqualTo(TypeReference
+			.of("org.springframework.security.oauth2.client.authentication.OAuth2AuthenticationToken"));
 	}
 
 	@Test

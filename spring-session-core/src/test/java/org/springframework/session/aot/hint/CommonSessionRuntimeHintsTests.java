@@ -36,7 +36,7 @@ class CommonSessionRuntimeHintsTests {
 	@MethodSource("getSerializationHintTypes")
 	void commonSessionTypesHasHints(TypeReference typeReference) {
 		this.commonSessionRuntimeHints.registerHints(this.hints, getClass().getClassLoader());
-		assertThat(RuntimeHintsPredicates.reflection().onType(typeReference)).accepts(this.hints);
+		assertThat(RuntimeHintsPredicates.reflection().onJavaSerialization(typeReference, true)).accepts(this.hints);
 	}
 
 	@Test

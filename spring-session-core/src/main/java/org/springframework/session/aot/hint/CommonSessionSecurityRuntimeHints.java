@@ -21,8 +21,10 @@ class CommonSessionSecurityRuntimeHints implements RuntimeHintsRegistrar {
 	@Override
 	public void registerHints(RuntimeHints hints, ClassLoader classLoader) {
 		registerSecurityHintsIfNeeded(hints);
-		registerOAuth2ClientHintsIfNeeded(hints);
 		registerOAuth2ResourceServerHintsIfNeeded(hints);
+		// Must be last: the resource server hints also register
+		// OAuth2AuthenticationException, and only the last condition is kept
+		registerOAuth2ClientHintsIfNeeded(hints);
 	}
 
 	private void registerSecurityHintsIfNeeded(RuntimeHints hints) {
@@ -47,8 +49,9 @@ class CommonSessionSecurityRuntimeHints implements RuntimeHintsRegistrar {
 					.of("org.springframework.security.web.authentication.rememberme.RememberMeAuthenticationException"),
 				TypeReference.of("org.springframework.security.core.userdetails.User$AuthorityComparator"))
 			.forEach((type) -> hints.reflection()
-				.registerType(type, (hint) -> hint.onReachableType(
-						TypeReference.of("org.springframework.security.core.context.SecurityContextImpl"))));
+				.registerType(type, (hint) -> hint.withJavaSerialization(true)
+					.onReachableType(
+							TypeReference.of("org.springframework.security.core.context.SecurityContextImpl"))));
 	}
 
 	private void registerOAuth2ResourceServerHintsIfNeeded(RuntimeHints hints) {
@@ -58,8 +61,9 @@ class CommonSessionSecurityRuntimeHints implements RuntimeHintsRegistrar {
 					.of("org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken"),
 				TypeReference.of("org.springframework.security.oauth2.core.OAuth2AuthenticationException"))
 			.forEach((type) -> hints.reflection()
-				.registerType(type, (hint) -> hint.onReachableType(TypeReference
-					.of("org.springframework.security.oauth2.server.resource.BearerTokenAuthenticationToken"))));
+				.registerType(type, (hint) -> hint.withJavaSerialization(true)
+					.onReachableType(TypeReference
+						.of("org.springframework.security.oauth2.server.resource.BearerTokenAuthenticationToken"))));
 	}
 
 	private void registerOAuth2ClientHintsIfNeeded(RuntimeHints hints) {
@@ -93,8 +97,9 @@ class CommonSessionSecurityRuntimeHints implements RuntimeHintsRegistrar {
 				TypeReference.of("net.minidev.json.JSONObject"),
 				TypeReference.of("com.nimbusds.oauth2.sdk.util.OrderedJSONObject"))
 			.forEach((type) -> hints.reflection()
-				.registerType(type, (hint) -> hint.onReachableType(TypeReference
-					.of("org.springframework.security.oauth2.client.authentication.OAuth2AuthenticationToken"))));
+				.registerType(type, (hint) -> hint.withJavaSerialization(true)
+					.onReachableType(TypeReference
+						.of("org.springframework.security.oauth2.client.authentication.OAuth2AuthenticationToken"))));
 	}
 
 }
