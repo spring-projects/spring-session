@@ -34,7 +34,8 @@ class WebSessionSecurityRuntimeHintsTests {
 	@Test
 	void defaultCsrfTokenHasHints() {
 		this.webSessionSecurityRuntimeHints.registerHints(this.hints, getClass().getClassLoader());
-		assertThat(RuntimeHintsPredicates.reflection().onType(DefaultCsrfToken.class)).accepts(this.hints);
+		assertThat(RuntimeHintsPredicates.reflection().onJavaSerialization(DefaultCsrfToken.class, true))
+			.accepts(this.hints);
 	}
 
 	@Test

@@ -23,7 +23,7 @@ class WebSessionSecurityRuntimeHints implements RuntimeHintsRegistrar {
 			.isPresent("org.springframework.security.web.server.csrf.DefaultCsrfToken", classLoader)) {
 			return;
 		}
-		hints.reflection().registerType(DefaultCsrfToken.class);
+		hints.reflection().registerJavaSerialization(DefaultCsrfToken.class);
 	}
 
 }
