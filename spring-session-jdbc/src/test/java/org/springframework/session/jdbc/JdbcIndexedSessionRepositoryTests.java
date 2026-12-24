@@ -5,6 +5,8 @@
 
 package org.springframework.session.jdbc;
 
+import java.lang.management.ManagementFactory;
+import java.lang.management.ThreadInfo;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -12,6 +14,10 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.FutureTask;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
@@ -360,6 +366,55 @@ class JdbcIndexedSessionRepositoryTests {
 		verify(this.jdbcOperations, times(1)).update(startsWith("INSERT INTO SPRING_SESSION_ATTRIBUTES ("),
 				isA(PreparedStatementSetter.class));
 		verifyNoMoreInteractions(this.jdbcOperations);
+	}
+
+	@Test
+	void saveWhenConcurrentSavesOfSameSessionThenInsertAttributeOnlyOnce() throws Exception {
+		JdbcSession session = this.repository.new JdbcSession(new MapSession(), "primaryKey", false);
+		session.setAttribute("testName", "testValue");
+		CountDownLatch firstInsert = new CountDownLatch(1);
+		CountDownLatch completeFirstInsert = new CountDownLatch(1);
+		AtomicInteger inserts = new AtomicInteger();
+		given(this.jdbcOperations.update(startsWith("INSERT INTO SPRING_SESSION_ATTRIBUTES ("),
+				isA(PreparedStatementSetter.class))).willAnswer((invocation) -> {
+			if (inserts.incrementAndGet() == 1) {
+				firstInsert.countDown();
+				assertThat(completeFirstInsert.await(10, TimeUnit.SECONDS)).isTrue();
+			}
+			return 1;
+		});
+		FutureTask<Void> firstSave = new FutureTask<>(() -> this.repository.save(session), null);
+		FutureTask<Void> secondSave = new FutureTask<>(() -> this.repository.save(session), null);
+		Thread firstThread = new Thread(firstSave);
+		Thread secondThread = new Thread(secondSave);
+		firstThread.start();
+		try {
+			assertThat(firstInsert.await(10, TimeUnit.SECONDS)).isTrue();
+			secondThread.start();
+			// Wait until the second save is blocked by the first, or has completed
+			// (with the unfixed implementation it can insert the same attribute).
+			long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+			boolean blocked = false;
+			while (!secondSave.isDone() && System.nanoTime() < deadline) {
+				ThreadInfo info = ManagementFactory.getThreadMXBean().getThreadInfo(secondThread.getId());
+				if (info != null && info.getThreadState() == Thread.State.BLOCKED
+						&& info.getLockOwnerId() == firstThread.getId()) {
+					blocked = true;
+					break;
+				}
+				Thread.sleep(1);
+			}
+			assertThat(blocked || secondSave.isDone()).isTrue();
+		}
+		finally {
+			completeFirstInsert.countDown();
+			firstThread.join(TimeUnit.SECONDS.toMillis(10));
+			secondThread.join(TimeUnit.SECONDS.toMillis(10));
+		}
+		firstSave.get(10, TimeUnit.SECONDS);
+		secondSave.get(10, TimeUnit.SECONDS);
+		assertThat(inserts.get()).isEqualTo(1);
+		assertThat(session.getDelta()).isEmpty();
 	}
 
 	@Test
