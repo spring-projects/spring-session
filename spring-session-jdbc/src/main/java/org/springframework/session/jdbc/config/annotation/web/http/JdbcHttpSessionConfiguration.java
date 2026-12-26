@@ -131,6 +131,7 @@ public class JdbcHttpSessionConfiguration implements BeanClassLoaderAware, Embed
 		}
 		JdbcIndexedSessionRepository sessionRepository = new JdbcIndexedSessionRepository(jdbcTemplate,
 				this.transactionOperations);
+		sessionRepository.setApplicationEventPublisher(this.applicationContext);
 		if (StringUtils.hasText(this.tableName)) {
 			sessionRepository.setTableName(this.tableName);
 		}
