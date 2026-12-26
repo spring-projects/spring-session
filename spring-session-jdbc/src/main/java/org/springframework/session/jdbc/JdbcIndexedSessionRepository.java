@@ -22,9 +22,11 @@ import java.util.stream.Collectors;
 
 import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
+import org.jspecify.annotations.Nullable;
 
 import org.springframework.beans.factory.DisposableBean;
 import org.springframework.beans.factory.InitializingBean;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.core.convert.ConversionService;
 import org.springframework.core.convert.TypeDescriptor;
 import org.springframework.core.convert.support.GenericConversionService;
@@ -53,14 +55,21 @@ import org.springframework.session.SaveMode;
 import org.springframework.session.Session;
 import org.springframework.session.SessionIdGenerator;
 import org.springframework.session.UuidSessionIdGenerator;
+import org.springframework.session.events.AbstractSessionEvent;
+import org.springframework.session.events.SessionCreatedEvent;
+import org.springframework.session.events.SessionDeletedEvent;
+import org.springframework.session.events.SessionExpiredEvent;
 import org.springframework.transaction.support.TransactionOperations;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.util.Assert;
 import org.springframework.util.StringUtils;
 
 /**
  * A {@link org.springframework.session.SessionRepository} implementation that uses
  * Spring's {@link JdbcOperations} to store sessions in a relational database. This
- * implementation does not support publishing of session events.
+ * implementation publishes session creation, deletion, and expiration events when an
+ * {@link ApplicationEventPublisher} is configured.
  * <p>
  * An example of how to create a new instance can be seen below:
  *
@@ -196,6 +205,19 @@ public class JdbcIndexedSessionRepository implements
 			WHERE EXPIRY_TIME < ?
 			""";
 
+	private static final String GET_EXPIRED_SESSIONS_QUERY = """
+			SELECT S.PRIMARY_ID, S.SESSION_ID, S.CREATION_TIME, S.LAST_ACCESS_TIME, S.MAX_INACTIVE_INTERVAL, SA.ATTRIBUTE_NAME, SA.ATTRIBUTE_BYTES
+			FROM %TABLE_NAME% S
+			LEFT JOIN %TABLE_NAME%_ATTRIBUTES SA ON S.PRIMARY_ID = SA.SESSION_PRIMARY_ID
+			WHERE S.EXPIRY_TIME < ?
+			ORDER BY S.PRIMARY_ID
+			""";
+
+	private static final String DELETE_EXPIRED_SESSION_QUERY = """
+			DELETE FROM %TABLE_NAME%
+			WHERE PRIMARY_ID = ? AND EXPIRY_TIME < ?
+			""";
+
 	private static final Log logger = LogFactory.getLog(JdbcIndexedSessionRepository.class);
 
 	private final JdbcOperations jdbcOperations;
@@ -226,6 +248,12 @@ public class JdbcIndexedSessionRepository implements
 	private String listSessionsByPrincipalNameQuery;
 
 	private String deleteSessionsByExpiryTimeQuery;
+
+	private String getExpiredSessionsQuery;
+
+	private String deleteExpiredSessionQuery;
+
+	private @Nullable ApplicationEventPublisher eventPublisher;
 
 	private Duration defaultMaxInactiveInterval = Duration.ofSeconds(MapSession.DEFAULT_MAX_INACTIVE_INTERVAL_SECONDS);
 
@@ -373,6 +401,38 @@ public class JdbcIndexedSessionRepository implements
 	}
 
 	/**
+	 * Set the query used to load expired sessions when publishing session events. The
+	 * query must return the same columns as the session lookup query, grouped by session,
+	 * and accept the expiry cutoff as its only parameter.
+	 * @param getExpiredSessionsQuery the SQL query
+	 */
+	public void setGetExpiredSessionsQuery(String getExpiredSessionsQuery) {
+		Assert.hasText(getExpiredSessionsQuery, "Query must not be empty");
+		this.getExpiredSessionsQuery = getQuery(getExpiredSessionsQuery);
+	}
+
+	/**
+	 * Set the query used to delete one expired session when publishing events. The
+	 * parameters are the session primary key and the expiry cutoff. The query must only
+	 * delete the session if it is still expired.
+	 * @param deleteExpiredSessionQuery the SQL query
+	 */
+	public void setDeleteExpiredSessionQuery(String deleteExpiredSessionQuery) {
+		Assert.hasText(deleteExpiredSessionQuery, "Query must not be empty");
+		this.deleteExpiredSessionQuery = getQuery(deleteExpiredSessionQuery);
+	}
+
+	/**
+	 * Set the publisher used for session events. By default, a directly constructed
+	 * repository does not publish events.
+	 * @param eventPublisher the application event publisher
+	 */
+	public void setApplicationEventPublisher(ApplicationEventPublisher eventPublisher) {
+		Assert.notNull(eventPublisher, "applicationEventPublisher cannot be null");
+		this.eventPublisher = eventPublisher;
+	}
+
+	/**
 	 * Set the maximum inactive interval in seconds between requests before newly created
 	 * sessions will be invalidated. A negative time indicates that the session will never
 	 * time out. The default is 30 minutes.
@@ -480,7 +540,12 @@ public class JdbcIndexedSessionRepository implements
 
 		if (session != null) {
 			if (session.isExpired()) {
-				deleteById(id);
+				if (this.eventPublisher != null) {
+					deleteExpiredSession(session, System.currentTimeMillis());
+				}
+				else {
+					deleteById(id);
+				}
 			}
 			else {
 				return session;
@@ -491,8 +556,18 @@ public class JdbcIndexedSessionRepository implements
 
 	@Override
 	public void deleteById(final String id) {
-		this.transactionOperations.executeWithoutResult((status) -> JdbcIndexedSessionRepository.this.jdbcOperations
-			.update(JdbcIndexedSessionRepository.this.deleteSessionQuery, id));
+		if (this.eventPublisher == null) {
+			this.transactionOperations
+				.executeWithoutResult((status) -> this.jdbcOperations.update(this.deleteSessionQuery, id));
+			return;
+		}
+		this.transactionOperations.executeWithoutResult((status) -> {
+			List<JdbcSession> sessions = this.jdbcOperations.query(this.getSessionQuery, (ps) -> ps.setString(1, id),
+					this.extractor);
+			if (!sessions.isEmpty() && this.jdbcOperations.update(this.deleteSessionQuery, id) > 0) {
+				publishAfterCommit(new SessionDeletedEvent(this, sessions.get(0).detach()));
+			}
+		});
 	}
 
 	@Override
@@ -633,12 +708,59 @@ public class JdbcIndexedSessionRepository implements
 	}
 
 	public void cleanUpExpiredSessions() {
+		long now = System.currentTimeMillis();
+		if (this.eventPublisher != null) {
+			this.transactionOperations.executeWithoutResult((status) -> {
+				List<JdbcSession> candidates = this.jdbcOperations.query(this.getExpiredSessionsQuery,
+						(ps) -> ps.setLong(1, now), this.extractor);
+				for (JdbcSession session : candidates) {
+					if (this.jdbcOperations.update(this.deleteExpiredSessionQuery, session.primaryKey, now) > 0) {
+						publishAfterCommit(new SessionExpiredEvent(this, session.detach()));
+					}
+				}
+			});
+			return;
+		}
 		Integer deletedCount = this.transactionOperations
-			.execute((status) -> JdbcIndexedSessionRepository.this.jdbcOperations
-				.update(JdbcIndexedSessionRepository.this.deleteSessionsByExpiryTimeQuery, System.currentTimeMillis()));
+			.execute((status) -> this.jdbcOperations.update(this.deleteSessionsByExpiryTimeQuery, now));
 
 		if (logger.isDebugEnabled()) {
 			logger.debug("Cleaned up " + deletedCount + " expired sessions");
+		}
+	}
+
+	private void deleteExpiredSession(JdbcSession session, long cutoff) {
+		this.transactionOperations.executeWithoutResult((status) -> {
+			if (this.jdbcOperations.update(this.deleteExpiredSessionQuery, session.primaryKey, cutoff) > 0) {
+				publishAfterCommit(new SessionExpiredEvent(this, session.detach()));
+			}
+		});
+	}
+
+	private void publishAfterCommit(AbstractSessionEvent event) {
+		ApplicationEventPublisher publisher = this.eventPublisher;
+		if (publisher == null) {
+			return;
+		}
+		Runnable publish = () -> {
+			try {
+				publisher.publishEvent(event);
+			}
+			catch (RuntimeException ex) {
+				logger.error("Error publishing " + event, ex);
+			}
+		};
+		if (TransactionSynchronizationManager.isActualTransactionActive()
+				&& TransactionSynchronizationManager.isSynchronizationActive()) {
+			TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+				@Override
+				public void afterCommit() {
+					publish.run();
+				}
+			});
+		}
+		else {
+			publish.run();
 		}
 	}
 
@@ -663,6 +785,8 @@ public class JdbcIndexedSessionRepository implements
 		this.deleteSessionQuery = getQuery(DELETE_SESSION_QUERY);
 		this.listSessionsByPrincipalNameQuery = getQuery(LIST_SESSIONS_BY_PRINCIPAL_NAME_QUERY);
 		this.deleteSessionsByExpiryTimeQuery = getQuery(DELETE_SESSIONS_BY_EXPIRY_TIME_QUERY);
+		this.getExpiredSessionsQuery = getQuery(GET_EXPIRED_SESSIONS_QUERY);
+		this.deleteExpiredSessionQuery = getQuery(DELETE_EXPIRED_SESSION_QUERY);
 	}
 
 	private LobHandler getLobHandler() {
@@ -731,6 +855,8 @@ public class JdbcIndexedSessionRepository implements
 		private boolean isNew;
 
 		private boolean changed;
+
+		private boolean detached;
 
 		private Map<String, DeltaValue> delta = new HashMap<>();
 
@@ -869,12 +995,19 @@ public class JdbcIndexedSessionRepository implements
 		}
 
 		private void flushIfRequired() {
-			if (JdbcIndexedSessionRepository.this.flushMode == FlushMode.IMMEDIATE) {
+			if (!this.detached && JdbcIndexedSessionRepository.this.flushMode == FlushMode.IMMEDIATE) {
 				save();
 			}
 		}
 
+		private JdbcSession detach() {
+			// Event consumers may inspect or modify the session without flushing it.
+			this.detached = true;
+			return this;
+		}
+
 		private void save() {
+			Assert.state(!this.detached, "Cannot save a session from a session event");
 			if (this.isNew) {
 				JdbcIndexedSessionRepository.this.transactionOperations.executeWithoutResult((status) -> {
 					Map<String, String> indexes = JdbcIndexedSessionRepository.this.indexResolver
@@ -892,6 +1025,10 @@ public class JdbcIndexedSessionRepository implements
 					Set<String> attributeNames = getAttributeNames();
 					if (!attributeNames.isEmpty()) {
 						insertSessionAttributes(JdbcSession.this, new ArrayList<>(attributeNames));
+					}
+					if (JdbcIndexedSessionRepository.this.eventPublisher != null) {
+						publishAfterCommit(
+								new SessionCreatedEvent(JdbcIndexedSessionRepository.this, new MapSession(this)));
 					}
 				});
 			}
@@ -971,13 +1108,13 @@ public class JdbcIndexedSessionRepository implements
 					delegate.setLastAccessedTime(Instant.ofEpochMilli(rs.getLong("LAST_ACCESS_TIME")));
 					delegate.setMaxInactiveInterval(Duration.ofSeconds(rs.getInt("MAX_INACTIVE_INTERVAL")));
 					session = new JdbcSession(delegate, primaryKey, false);
+					sessions.add(session);
 				}
 				String attributeName = rs.getString("ATTRIBUTE_NAME");
 				if (attributeName != null) {
 					byte[] bytes = getLobHandler().getBlobAsBytes(rs, "ATTRIBUTE_BYTES");
 					session.delegate.setAttribute(attributeName, lazily(() -> deserialize(bytes)));
 				}
-				sessions.add(session);
 			}
 			return sessions;
 		}

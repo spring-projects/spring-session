@@ -574,7 +574,17 @@ Alternatively, you can use it with distributed `Map` implementations, with the r
 
 `JdbcIndexedSessionRepository` is a `SessionRepository` implementation that uses Spring's `JdbcOperations` to store sessions in a relational database.
 In a web environment, this is typically used in combination with `SessionRepositoryFilter`.
-Note that this implementation does not support publishing of session events.
+When configured through `@EnableJdbcHttpSession`, the repository publishes
+`SessionCreatedEvent`, `SessionDeletedEvent`, and `SessionExpiredEvent` through the
+application context. For a manually constructed repository, set an
+`ApplicationEventPublisher` using `setApplicationEventPublisher` to enable events.
+Events are published after the corresponding transaction commits. Expiration events
+are published when an expired session is found or removed by the cleanup task.
+
+When events are enabled, cleanup loads expired sessions and deletes each one only if
+it is still expired. The repository uses `setGetExpiredSessionsQuery` and
+`setDeleteExpiredSessionQuery` to customize these statements. The bulk
+`setDeleteSessionsByExpiryTimeQuery` is used when no event publisher is configured.
 
 [[api-jdbcindexedsessionrepository-new]]
 === Instantiating a `JdbcIndexedSessionRepository`

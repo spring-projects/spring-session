@@ -91,6 +91,7 @@ class JdbcHttpSessionConfigurationTests {
 		assertThat(sessionRepository).isNotNull();
 		assertThat(sessionRepository).extracting("transactionOperations")
 			.hasFieldOrPropertyWithValue("propagationBehavior", TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+		assertThat(ReflectionTestUtils.getField(sessionRepository, "eventPublisher")).isSameAs(this.context);
 	}
 
 	@Test
