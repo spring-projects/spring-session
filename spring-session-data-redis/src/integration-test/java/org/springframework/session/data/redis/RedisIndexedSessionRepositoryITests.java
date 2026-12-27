@@ -17,7 +17,9 @@
 package org.springframework.session.data.redis;
 
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 
@@ -713,6 +715,29 @@ class RedisIndexedSessionRepositoryITests extends AbstractRedisITests {
 		session.changeSessionId();
 
 		assertThatNoException().isThrownBy(() -> this.repository.save(session));
+	}
+
+	// gh-4149
+	@Test
+	void changeSessionIdWhenSavedThenRemovesOriginalSessionIdFromExpirations() {
+		RedisSession toSave = this.repository.createSession();
+		String originalId = toSave.getId();
+		this.repository.save(toSave);
+		assertThat(expirationsContain("expires:" + originalId)).isTrue();
+
+		RedisSession session = this.repository.findById(originalId);
+		session.setLastAccessedTime(Instant.now());
+		String changedId = session.changeSessionId();
+		this.repository.save(session);
+
+		assertThat(expirationsContain("expires:" + originalId)).isFalse();
+		assertThat(expirationsContain("expires:" + changedId)).isTrue();
+	}
+
+	private boolean expirationsContain(String member) {
+		Set<Object> expirationsKeys = this.redis.keys("RedisIndexedSessionRepositoryITests:expirations:*");
+		return expirationsKeys.stream()
+			.anyMatch((key) -> Boolean.TRUE.equals(this.redis.boundSetOps(key).isMember(member)));
 	}
 
 	private String getSecurityName() {

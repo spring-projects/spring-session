@@ -967,6 +967,9 @@ public class RedisIndexedSessionRepository
 				return;
 			}
 			if (!this.isNew) {
+				// must happen before the session key is renamed, since the expiration
+				// store may need to look up the original session
+				RedisIndexedSessionRepository.this.expirationStore.remove(this.originalSessionId);
 				String originalSessionIdKey = getSessionKey(this.originalSessionId);
 				String sessionIdKey = getSessionKey(sessionId);
 				try {
@@ -991,7 +994,6 @@ public class RedisIndexedSessionRepository
 					RedisIndexedSessionRepository.this.sessionRedisOperations.boundSetOps(originalPrincipalRedisKey)
 						.add(sessionId);
 				}
-				RedisIndexedSessionRepository.this.expirationStore.remove(this.originalSessionId);
 			}
 			this.originalSessionId = sessionId;
 		}
