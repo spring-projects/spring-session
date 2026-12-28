@@ -19,7 +19,6 @@ updates:
       - dependency-name: '*'
         update-types:
           - version-update:semver-major
-          - version-update:semver-minor
   - package-ecosystem: github-actions
     target-branch: main
     directory: /
@@ -78,6 +77,34 @@ updates:
           - version-update:semver-minor
   - package-ecosystem: github-actions
     target-branch: 4.1.x
+    directory: /
+    schedule:
+      interval: weekly
+    labels:
+      - 'type: task'
+      - 'in: build'
+  - package-ecosystem: gradle
+    target-branch: 4.2.x
+    directory: /
+    schedule:
+      interval: weekly
+    milestone: 216 # 4.2.x
+    labels:
+      - 'in: build'
+      - 'type: dependency-upgrade'
+    ignore:
+      - dependency-name: org.junit:junit-bom
+        update-types:
+          - version-update:semver-major
+      - dependency-name: org.mockito:mockito-bom
+        update-types:
+          - version-update:semver-major
+      - dependency-name: '*'
+        update-types:
+          - version-update:semver-major
+          - version-update:semver-minor
+  - package-ecosystem: github-actions
+    target-branch: 4.2.x
     directory: /
     schedule:
       interval: weekly
